@@ -18,7 +18,7 @@ t('formata em pt-BR', () => {
   assert.equal(r.tokens['{{solar.kwp}}'], '4,36 kWp');
   assert.equal(r.tokens['{{solar.modulos}}'], '8 módulos de 545 W');
   assert.equal(r.tokens['{{solar.fatura_atual}}'], 'R$ 590,00');
-  assert.match(r.tokens['{{solar.economia_25}}'], /^R\$ \d{1,3}(\.\d{3})*,\d{2}$/);
+  assert.match(r.tokens['{{solar.economia_20}}'], /^R\$ \d{1,3}(\.\d{3})*,\d{2}$/);
 });
 
 t('payback em anos e meses', () => {
@@ -34,7 +34,7 @@ t('sem investimento: payback e retorno ficam em branco', () => {
 
 t('payback que não se paga no horizonte', () => {
   const r = montarTokensSolar({ ...exemplo, investimento: 1e9 });
-  assert.equal(r.tokens['{{solar.payback}}'], 'Não se paga no horizonte de 25 anos');
+  assert.equal(r.tokens['{{solar.payback}}'], 'Não se paga no horizonte de 20 anos');
 });
 
 t('erros de entrada são retornados, não lançados', () => {

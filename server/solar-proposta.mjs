@@ -1,6 +1,6 @@
 // Monta os campos {{solar.*}} das propostas solares, já formatados em pt-BR.
 // Usa o módulo de cálculo solar.mjs; o doc_engine.py só substitui os textos.
-import { dimensionarSistema, calcularRetorno, DISPONIBILIDADE_KWH } from './solar.mjs';
+import { dimensionarSistema, calcularRetorno, tabelaPrice, DISPONIBILIDADE_KWH, PADROES } from './solar.mjs';
 
 const fmtNum = (v, casas = 0) =>
   new Intl.NumberFormat('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas }).format(Number(v) || 0);
@@ -14,12 +14,12 @@ export const TOKENS_SOLAR = [
   '{{solar.consumo}}', '{{solar.tarifa}}', '{{solar.tipo_ligacao}}', '{{solar.irradiacao}}',
   '{{solar.kwp}}', '{{solar.modulos}}', '{{solar.geracao_mensal}}', '{{solar.geracao_anual}}', '{{solar.area}}',
   '{{solar.fatura_atual}}', '{{solar.fatura_com}}', '{{solar.economia_mes}}', '{{solar.economia_ano1}}',
-  '{{solar.economia_25}}', '{{solar.payback}}', '{{solar.retorno_anual}}',
+  '{{solar.economia_20}}', '{{solar.payback}}', '{{solar.retorno_anual}}', '{{solar.tir}}',
 ];
 
 function textoPayback(meses, investimento) {
   if (!(investimento > 0)) return '—';
-  if (meses === null) return 'Não se paga no horizonte de 25 anos';
+  if (meses === null) return 'Não se paga no horizonte de 20 anos';
   const anos = Math.floor(meses / 12);
   const resto = meses % 12;
   if (anos === 0) return `${resto} mês(es)`;
@@ -39,6 +39,8 @@ export function montarTokensSolar(e) {
   const irr = Number(e.irradiacao);
   const tipo = e.tipoLigacao ?? 'monofasico';
   const investimento = Number(e.investimento) || 0;
+  const minimoKwh = e.minimoKwh ?? PADROES.minimoKwh;
+  const cobertura = e.cobertura ?? 1;
 
   if (!(consumo > 0)) return { ok: false, error: 'Informe o consumo médio mensal (kWh) do cliente.' };
   if (!(tarifa > 0)) return { ok: false, error: 'Informe a tarifa de energia (R$/kWh).' };
@@ -51,7 +53,7 @@ export function montarTokensSolar(e) {
       eficiencia: e.eficiencia, modPotW: e.modPotW,
     });
     const ret = calcularRetorno({
-      consumoKwh: consumo, tarifa, tipoLigacao: tipo, investimento,
+      consumoKwh: consumo, tarifa, investimento, cobertura, minimoKwh,
       inflacaoAno: e.inflacaoAno, degradacaoAno: e.degradacaoAno,
     });
 
@@ -69,7 +71,8 @@ export function montarTokensSolar(e) {
       '{{solar.fatura_com}}': fmtBRL(ret.faturaCom),
       '{{solar.economia_mes}}': fmtBRL(ret.abatimentoMensal),
       '{{solar.economia_ano1}}': fmtBRL(ret.economiaAno1),
-      '{{solar.economia_25}}': fmtBRL(ret.economiaTotal),
+      '{{solar.economia_20}}': fmtBRL(ret.economiaTotal),
+      '{{solar.tir}}': investimento > 0 && Number.isFinite(ret.tirPct) ? `${fmtNum(ret.tirPct, 1)}% a.a.` : '—',
       '{{solar.payback}}': textoPayback(ret.paybackMeses, investimento),
       '{{solar.retorno_anual}}': investimento > 0 ? `${fmtNum(ret.retornoAnualPct, 2)}%` : '—',
     };

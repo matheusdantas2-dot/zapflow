@@ -343,7 +343,7 @@ const DEFAULT_TEMPLATES = [
     theme: 'executivo',
     isDefault: false,
     name: 'Proposta Solar Fotovoltaica',
-    description: 'Dimensionamento, geração, economia em 25 anos e payback a partir do consumo do cliente.',
+    description: 'Dimensionamento, geração, economia em 20 anos e payback a partir do consumo do cliente.',
     header_html: '',
     body_html: `<div class="a4-banner">
   <div class="a4-banner-sub">PROPOSTA DE ENERGIA SOLAR · REF. {{proposta.codigo}}</div>
@@ -361,7 +361,7 @@ const DEFAULT_TEMPLATES = [
 <p>Geração estimada: {{solar.geracao_mensal}} por mês e {{solar.geracao_anual}} por ano.</p>
 <h3>3. Economia na conta de luz</h3>
 <p>Fatura atual: {{solar.fatura_atual}} por mês. Com o sistema: {{solar.fatura_com}} por mês, economia de {{solar.economia_mes}} por mês ({{solar.economia_ano1}} no primeiro ano).</p>
-<p>Economia acumulada em 25 anos, considerando o reajuste da tarifa e a perda de geração dos módulos: {{solar.economia_25}}.</p>
+<p>Economia acumulada em 20 anos, considerando o reajuste da tarifa e a perda de geração dos módulos: {{solar.economia_20}}.</p>
 <h3>4. Retorno do investimento</h3>
 <p>Payback: {{solar.payback}}. Retorno anual sobre o investimento: {{solar.retorno_anual}}.</p>
 <div class="a4-callout"><strong>Importante:</strong> valores estimados a partir do consumo informado. A geração real depende de irradiação, orientação, sombreamento e aprovação da concessionária.</div>`,

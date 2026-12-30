@@ -139,12 +139,44 @@ export function fillProposalVariables(html: string, vars: Record<string, string>
   return out;
 }
 
+/**
+ * Modelos de várias folhas (ex.: proposta solar Vert): cada página já é uma folha A4 completa,
+ * então a impressão sai só com essas folhas, sem cabeçalho/rodapé padrão do ZapFlow.
+ */
+function buildPaginasPrintHtml(corpo: string, title: string): string {
+  return `<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <title>${escapeHtml(title)}</title>
+  <style>
+    @page { size: A4; margin: 0; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; background: #e2e8f0; }
+    .solar-paginas { margin: 0 auto; }
+    @media screen { section.pag { margin: 24px auto; box-shadow: 0 8px 32px rgba(15, 23, 42, 0.16); } }
+    @media print {
+      html, body { background: #ffffff; }
+      section.pag { margin: 0 !important; box-shadow: none !important; page-break-after: always; break-after: page; }
+      section.pag:last-child { page-break-after: auto; break-after: auto; }
+    }
+  </style>
+</head>
+<body>
+  ${sanitizarHtml(corpo)}
+</body>
+</html>`;
+}
+
 export function buildProposalPrintHtml(
   sections: ProposalA4Sections,
   margins: ProposalMarginsCm,
   title: string,
   themeId: A4ThemeId = 'executivo',
 ): string {
+  if (sections.corpo.includes('solar-paginas')) {
+    return buildPaginasPrintHtml(sections.corpo, title);
+  }
   const theme = getA4Theme(themeId);
   const mTop = Math.round(cmParaPx(margins.superior));
   const mBottom = Math.round(cmParaPx(margins.inferior));

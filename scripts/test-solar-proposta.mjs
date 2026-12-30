@@ -50,10 +50,15 @@ t('barra "com solar" proporcional à fatura', () => {
   assert.equal(v['{{solar.barra_com_pct}}'], '5,0%');   // 59 / 1180
 });
 
-t('investimento obrigatório (evita payback "—" no documento)', () => {
+t('sem valor ainda: campos que dependem do investimento ficam "A definir"', () => {
   const r = montarTokensSolar({ ...taiane, investimento: 0, kit: null });
-  assert.equal(r.ok, false);
-  assert.match(r.error, /investimento/i);
+  assert.equal(r.ok, true, r.error);
+  assert.equal(r.tokens['{{solar.investimento}}'], 'A definir');
+  assert.equal(r.tokens['{{solar.payback_anos}}'], 'A definir');
+  assert.equal(r.tokens['{{solar.avista}}'], 'A definir');
+  assert.equal(r.tokens['{{solar.fin60_parc}}'], 'A definir');
+  // Economia de energia não depende do valor, então continua preenchida.
+  assert.equal(r.tokens['{{solar.economia_mes}}'], 'R$ 1.121,00');
 });
 
 t('erros de entrada são retornados, não lançados', () => {
@@ -63,9 +68,9 @@ t('erros de entrada são retornados, não lançados', () => {
   assert.equal(montarTokensSolar({ ...taiane, tipoLigacao: 'x' }).ok, false);
 });
 
-t('kit sem descrição aparece como traço, não em branco', () => {
+t('kit sem descrição fica em branco (sem traço)', () => {
   const v = montarTokensSolar({ ...taiane, kit: { nome: 'Kit X', descricao: '', preco: 1 } }).tokens;
-  assert.equal(v['{{solar.kit_descricao}}'], '—');
+  assert.equal(v['{{solar.kit_descricao}}'], '');
 });
 
 console.log(`\n${ok} testes passaram.`);

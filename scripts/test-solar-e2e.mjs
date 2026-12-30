@@ -91,10 +91,22 @@ try {
     assert.ok(!md.includes('{{'), 'placeholder sobrou na completa');
   });
 
-  await t('proposta solar sem kit nem valor devolve erro claro', async () => {
+  await t('proposta solar sem kit nem valor: gera com "A definir"', async () => {
     const r = await gerar({ template_id: 'tpl_proposta_solar_resumo', amount: undefined, solar });
-    assert.equal(r.status, 400);
-    assert.match(r.body.error, /investimento/i);
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    const md = r.body.proposal.content_md;
+    assert.ok(md.includes('A definir'), 'valor pendente deve aparecer como A definir');
+    assert.ok(!md.includes('R$ 0,00'), 'não pode sair R$ 0,00 no lugar do valor');
+    assert.ok(!md.includes('{{'), 'placeholder sobrou');
+  });
+
+  await t('modelos Vert não trazem cabeçalho/rodapé padrão do ZapFlow', async () => {
+    const r = await gerar({ template_id: 'tpl_proposta_solar_completa', product_id: kitId, amount: undefined, solar: { ...solar, consumoKwh: 1000 } });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    const a4 = JSON.parse(r.body.proposal.a4_json);
+    assert.ok(!String(a4.cabecalho).includes('ZapFlow OS'), 'cabeçalho padrão apareceu');
+    assert.ok(!String(a4.rodape).includes('ZapFlow OS'), 'rodapé padrão apareceu');
+    assert.ok(String(a4.corpo).includes('solar-paginas'), 'corpo deve ser o modelo paginado');
   });
 } finally {
   server.close();

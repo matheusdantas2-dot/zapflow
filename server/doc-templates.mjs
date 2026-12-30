@@ -1,5 +1,5 @@
 import { montarTokensSolar } from './solar-proposta.mjs';
-import { TEMPLATES_SOLAR_VERT } from './solar-templates.mjs';
+import { TEMPLATES_SOLAR_VERT, SEM_CABECALHO } from './solar-templates.mjs';
 import { execFile } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -345,9 +345,9 @@ const DEFAULT_TEMPLATES = [
     isDefault: false,
     name: t.name,
     description: t.description,
-    header_html: '',
+    header_html: SEM_CABECALHO,
     body_html: t.body,
-    footer_html: '',
+    footer_html: SEM_CABECALHO,
   })),
   {
     id: 'tpl_proposta_solar',

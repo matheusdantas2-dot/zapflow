@@ -152,6 +152,11 @@ function buildPaginasPrintHtml(corpo: string, title: string): string {
   <style>
     @page { size: A4; margin: 0; }
     * { box-sizing: border-box; }
+    /* Sem isto o navegador não imprime fundos e cores (faixas verdes, cartões, logo branco). */
+    *, *::before, *::after {
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
     html, body { margin: 0; padding: 0; background: #e2e8f0; }
     .solar-paginas { margin: 0 auto; }
     @media screen { .pag { margin: 24px auto; box-shadow: 0 8px 32px rgba(15, 23, 42, 0.16); } }

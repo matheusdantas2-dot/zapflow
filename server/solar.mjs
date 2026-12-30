@@ -108,6 +108,27 @@ export function calcularRetorno(p) {
   };
 }
 
+/**
+ * Opções de pagamento, como nas propostas da Vert.
+ * Totais sem arredondar a parcela (a Vert também soma a parcela sem arredondar).
+ */
+export function opcoesPagamento(valor, opts = {}) {
+  const taxaFin = opts.taxaFinanciamento ?? PADROES.taxaFinanciamento;
+  const taxaCartao = opts.taxaCartao ?? PADROES.taxaCartao;
+  const desconto = opts.descontoAVista ?? PADROES.descontoAVista;
+  const parcelar = (taxa, n) => {
+    const parcela = tabelaPrice(valor, taxa, n);
+    return { n, parcela: round(parcela, 2), total: round(parcela * n, 2), juros: round(parcela * n - valor, 2) };
+  };
+  return {
+    avista: round(valor * (1 - desconto), 2),
+    avistaDesconto: round(valor * desconto, 2),
+    parcelamento: { entrada: round(valor * 0.5, 2), entrega: round(valor * 0.3, 2), ativacao: round(valor * 0.2, 2) },
+    financiamento: [24, 36, 48, 60, 72, 84].map((n) => parcelar(taxaFin, n)),
+    cartao: [10, 12, 18, 21].map((n) => parcelar(taxaCartao, n)),
+  };
+}
+
 /** TIR anual (%) pelo mesmo método da Vert (Newton-Raphson). NaN se não se aplica. */
 export function calcularTIR(investimento, economiaAno1, inflacaoAno, degradacaoAno, anos) {
   if (investimento <= 0 || economiaAno1 <= 0) return NaN;

@@ -1,4 +1,5 @@
 import { montarTokensSolar } from './solar-proposta.mjs';
+import { TEMPLATES_SOLAR_VERT } from './solar-templates.mjs';
 import { execFile } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -337,6 +338,17 @@ const DEFAULT_TEMPLATES = [
       <span>Destinatário: {{cliente.nome}} · {{proposta.data}}</span>
     </div>`,
   },
+  ...TEMPLATES_SOLAR_VERT.map((t) => ({
+    id: t.id,
+    doc_type: 'proposta',
+    theme: 'executivo',
+    isDefault: false,
+    name: t.name,
+    description: t.description,
+    header_html: '',
+    body_html: t.body,
+    footer_html: '',
+  })),
   {
     id: 'tpl_proposta_solar',
     doc_type: 'proposta',
@@ -591,9 +603,17 @@ export function registerDocTemplateRoutes(app, { callBYOK }) {
       }
 
       // Proposta solar: se vier o bloco `solar`, calcula os campos antes de chamar o Python.
+      // Kit escolhido (produto) define o investimento e aparece no documento.
       let solarTokens = {};
       if (b.solar) {
-        const r = montarTokensSolar({ ...b.solar, investimento: b.solar.investimento ?? b.amount });
+        const kitRow = b.product_id
+          ? db.prepare('SELECT name, description, price FROM products WHERE id = ?').get(String(b.product_id))
+          : null;
+        const r = montarTokensSolar({
+          ...b.solar,
+          investimento: kitRow && kitRow.price > 0 ? kitRow.price : b.amount,
+          kit: kitRow ? { nome: kitRow.name, descricao: kitRow.description, preco: kitRow.price } : null,
+        });
         if (!r.ok) return res.status(400).json({ ok: false, error: r.error });
         solarTokens = r.tokens;
       }

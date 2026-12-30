@@ -76,7 +76,8 @@ type GenerateDraft = {
   solar?: { consumoKwh: string; tarifa: string; irradiacao: string; tipoLigacao: 'monofasico' | 'bifasico' | 'trifasico' };
 };
 
-const TEMPLATE_SOLAR_ID = 'tpl_proposta_solar';
+// Modelos solares: 'tpl_proposta_solar' (básico), '..._resumo' e '..._completa' (padrão Vert).
+const isTemplateSolar = (id: string) => id.startsWith('tpl_proposta_solar');
 const SOLAR_VAZIO = { consumoKwh: '', tarifa: '1.18', irradiacao: '5.2', tipoLigacao: 'monofasico' as const };
 
 const STATUS_LABELS: Record<string, string> = {
@@ -229,7 +230,7 @@ export function ProposalsModule({
             title: draft.title || undefined,
             amount: draft.amount !== '' ? Number(draft.amount) : undefined,
             instructions: draft.instructions || undefined,
-            solar: draft.template_id === TEMPLATE_SOLAR_ID && draft.solar
+            solar: isTemplateSolar(draft.template_id) && draft.solar
               ? {
                   consumoKwh: Number(draft.solar.consumoKwh),
                   tarifa: Number(draft.solar.tarifa),
@@ -721,7 +722,7 @@ export function ProposalsModule({
               </label>
             )}
 
-            {draft.mode === 'ai' && !draft.id && draft.template_id === TEMPLATE_SOLAR_ID && (
+            {draft.mode === 'ai' && !draft.id && isTemplateSolar(draft.template_id) && (
               <div className="sys-form-grid">
                 <label>
                   Consumo médio (kWh/mês)

@@ -14,8 +14,11 @@ if (DB_PATH === ':memory:') throw new Error('Este teste precisa de banco em arqu
 
 const phone = `5571${Date.now().toString().slice(-8)}`;
 const contactId = uid('ct');
+const kitId = uid('prod');
 db.prepare("INSERT INTO contacts (id, name, phone, stage, niche, deal_value, dossier_json, created_at) VALUES (?, ?, ?, 'novo', 'energia solar', 0, '{}', ?)")
   .run(contactId, 'Cliente Teste Solar', phone, new Date().toISOString());
+db.prepare("INSERT INTO products (id, name, category, price, stock, description, pitch, active, created_at) VALUES (?, 'Kit 1.000 kWh', 'Kit', 17530.91, -1, '1x Inversor String 8kW', '', 1, ?)")
+  .run(kitId, new Date().toISOString());
 
 const app = express();
 app.use(express.json());
@@ -33,27 +36,22 @@ async function gerar(corpo) {
 
 let ok = 0;
 const t = async (nome, fn) => { await fn(); ok++; console.log('ok -', nome); };
+const solar = { consumoKwh: 500, tarifa: 1.18, irradiacao: 5.2, tipoLigacao: 'monofasico' };
 
 try {
-  await t('proposta solar gera PDF com valores calculados', async () => {
-    const r = await gerar({
-      template_id: 'tpl_proposta_solar',
-      solar: { consumoKwh: 500, tarifa: 1.18, irradiacao: 5.2, tipoLigacao: 'monofasico' },
-    });
+  await t('proposta solar gera documento com valores calculados', async () => {
+    const r = await gerar({ template_id: 'tpl_proposta_solar', solar });
     assert.equal(r.status, 201, JSON.stringify(r.body));
     const md = r.body.proposal.content_md;
-    assert.ok(md.includes('4,36 kWp'), 'potência não apareceu no documento');
+    assert.ok(md.includes('4,36 kWp'), 'potência não apareceu');
     assert.ok(md.includes('8 módulos de 545 W'), 'módulos não apareceram');
     assert.ok(!md.includes('{{'), 'sobrou placeholder sem substituir');
-    assert.ok(r.body.proposal.a4_json || r.body.proposal.content_md, 'documento vazio');
   });
 
   await t('dados solares ficam salvos na proposta', async () => {
-    const row = db.prepare('SELECT solar_json FROM proposals WHERE id = ?').get(
-      (await gerar({ template_id: 'tpl_proposta_solar', solar: { consumoKwh: 300, tarifa: 1.0, irradiacao: 5 } })).body.proposal.id
-    );
-    const salvo = JSON.parse(row.solar_json);
-    assert.equal(salvo.consumoKwh, 300);
+    const r = await gerar({ template_id: 'tpl_proposta_solar', solar: { ...solar, consumoKwh: 300, tarifa: 1.0, irradiacao: 5 } });
+    const row = db.prepare('SELECT solar_json FROM proposals WHERE id = ?').get(r.body.proposal.id);
+    assert.equal(JSON.parse(row.solar_json).consumoKwh, 300);
   });
 
   await t('proposta comum (sem solar) não mostra campos solares', async () => {
@@ -63,12 +61,44 @@ try {
   });
 
   await t('entrada solar inválida devolve 400 com mensagem', async () => {
-    const r = await gerar({ template_id: 'tpl_proposta_solar', solar: { consumoKwh: 0, tarifa: 1.18, irradiacao: 5.2 } });
+    const r = await gerar({ template_id: 'tpl_proposta_solar', solar: { ...solar, consumoKwh: 0 } });
     assert.equal(r.status, 400);
     assert.match(r.body.error, /consumo/i);
+  });
+
+  await t('modelo Resumo (Vert) com kit: investimento vem do kit', async () => {
+    const r = await gerar({ template_id: 'tpl_proposta_solar_resumo', product_id: kitId, amount: undefined, solar: { ...solar, consumoKwh: 1000 } });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    const md = r.body.proposal.content_md;
+    assert.ok(md.includes('PROPOSTA RESUMO'), 'título do resumo');
+    assert.ok(md.includes('R$ 17.530,91'), 'investimento do kit');
+    assert.ok(md.includes('R$ 16.654,36'), 'valor à vista');
+    assert.ok(md.includes('1,3 anos'), 'payback em anos');
+    assert.ok(md.includes('1x Inversor String 8kW'), 'descrição do kit');
+    assert.ok(!md.includes('{{'), 'placeholder sobrou no resumo');
+  });
+
+  await t('modelo Completa (Vert) com 7 páginas preenchidas', async () => {
+    const r = await gerar({ template_id: 'tpl_proposta_solar_completa', product_id: kitId, amount: undefined, solar: { ...solar, consumoKwh: 1000 } });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    const md = r.body.proposal.content_md;
+    assert.ok(md.includes('PROPOSTA COMERCIAL'), 'capa');
+    assert.ok(md.includes('SOBRE A VERT ENERGIE'), 'página sobre');
+    assert.ok(md.includes('FORMAS DE PAGAMENTO'), 'página de pagamento');
+    assert.ok(md.includes('R$ 26.118,30'), 'financiamento 24x');
+    assert.ok(md.includes('R$ 1.760,14'), 'cartão 12x');
+    assert.ok(md.includes('ACEITE E PRÓXIMOS PASSOS'), 'página de aceite');
+    assert.ok(!md.includes('{{'), 'placeholder sobrou na completa');
+  });
+
+  await t('proposta solar sem kit nem valor devolve erro claro', async () => {
+    const r = await gerar({ template_id: 'tpl_proposta_solar_resumo', amount: undefined, solar });
+    assert.equal(r.status, 400);
+    assert.match(r.body.error, /investimento/i);
   });
 } finally {
   server.close();
   db.prepare('DELETE FROM contacts WHERE id = ?').run(contactId);
+  db.prepare('DELETE FROM products WHERE id = ?').run(kitId);
 }
 console.log(`\n${ok} testes passaram.`);

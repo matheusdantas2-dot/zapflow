@@ -1,6 +1,6 @@
 // Testes do módulo solar. Rodar com: node scripts/test-solar.mjs
 import assert from 'node:assert/strict';
-import { dimensionarSistema, calcularRetorno, tabelaPrice, PADROES } from '../server/solar.mjs';
+import { dimensionarSistema, calcularRetorno, tabelaPrice, opcoesPagamento, PADROES } from '../server/solar.mjs';
 
 let ok = 0;
 const t = (nome, fn) => { fn(); ok++; console.log('ok -', nome); };
@@ -51,6 +51,24 @@ t('payback nulo quando não se paga no horizonte', () => {
 t('tabela Price: parcela de R$ 17.530,91 em 60x a 3,47% a.m. bate com a Vert (R$ 698,55)', () => {
   const p = tabelaPrice(17530.91, 3.47, 60);
   assert.ok(Math.abs(p - 698.55) < 0.05, `parcela: ${p}`);
+});
+
+t('opções de pagamento: à vista com 5% e parcelamento Vert sem juros', () => {
+  const p = opcoesPagamento(17530.91);
+  assert.equal(p.avista, 16654.36);
+  assert.equal(p.avistaDesconto, 876.55);
+  assert.equal(p.parcelamento.entrada, 8765.46);
+  assert.equal(p.parcelamento.entrega, 5259.27);
+  assert.equal(p.parcelamento.ativacao, 3506.18);
+});
+
+t('financiamento 24x e cartão 12x batem com a Vert', () => {
+  const p = opcoesPagamento(17530.91);
+  const f24 = p.financiamento.find((x) => x.n === 24);
+  assert.ok(Math.abs(f24.total - 26118.30) < 0.01, `total 24x: ${f24.total}`);
+  const c12 = p.cartao.find((x) => x.n === 12);
+  assert.equal(c12.parcela, 1760.14);
+  assert.ok(Math.abs(c12.total - 21121.69) < 0.01, `total 12x: ${c12.total}`);
 });
 
 console.log(`\n${ok} testes passaram.`);

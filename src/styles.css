@@ -23794,3 +23794,8 @@ button.gst-num:hover { border-color: var(--tinta-3); }
   .solar-page-grid { grid-template-columns: 1fr; }
   .solar-item-row { grid-template-columns: 1fr 1fr; }
 }
+
+/* Visualização de modelos de páginas inteiras (proposta solar Vert) no editor A4 */
+.guia-paginas-view { display: flex; flex-direction: column; align-items: center; gap: 24px; padding: 24px 0; background: #e2e8f0; }
+.guia-paginas-view .solar-paginas { width: 210mm; }
+.guia-paginas-view .pag { margin: 0 auto; box-shadow: 0 8px 32px rgba(15, 23, 42, 0.16); }

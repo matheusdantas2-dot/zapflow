@@ -244,6 +244,8 @@ export function ProposalA4Editor({ proposal, contact, systemName = 'ZapFlow OS',
   // O HTML vem do banco, de colagem ou da IA (com dado de cliente): limpa antes de pôr na tela.
   const renderedHeader = useMemo(() => sanitizarHtml(fillMode ? fillProposalVariables(headerHtml, varValues) : headerHtml), [fillMode, headerHtml, varValues]);
   const renderedBody = useMemo(() => sanitizarHtml(fillMode ? fillProposalVariables(bodyHtml, varValues) : bodyHtml), [fillMode, bodyHtml, varValues]);
+  // Modelos de páginas inteiras (proposta solar Vert): mostram as folhas sem a moldura A4 do editor.
+  const isPaginado = renderedBody.includes('solar-paginas');
   const renderedFooter = useMemo(() => sanitizarHtml(fillMode ? fillProposalVariables(footerHtml, varValues) : footerHtml), [fillMode, footerHtml, varValues]);
 
   const mTop = Math.round(cmParaPx(margins.superior));
@@ -426,6 +428,10 @@ export function ProposalA4Editor({ proposal, contact, systemName = 'ZapFlow OS',
               <div className="guia-ruler-shade right" style={{ width: margins.direita * pxPerCm }} />
             </div>
 
+            {isPaginado ? (
+              <div className="guia-paginas-view" style={{ width: rulerW, zoom: scale }} dangerouslySetInnerHTML={{ __html: renderedBody }} />
+            ) : (
+              <>
             {/* Folha A4 real escalada com tema PowerPoint aplicado ao vivo */}
             <style>{buildA4ThemeCss(activeTheme)}</style>
             <div style={{ width: rulerW, height: A4_ALTURA_PX * scale, position: 'relative' }}>
@@ -473,6 +479,8 @@ export function ProposalA4Editor({ proposal, contact, systemName = 'ZapFlow OS',
                 />
               </div>
             </div>
+              </>
+            )}
           </div>
         </div>
       </div>

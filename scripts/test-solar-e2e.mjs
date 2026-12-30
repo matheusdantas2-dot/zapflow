@@ -142,6 +142,24 @@ try {
     assert.match(r.body.error, /Painel/);
   });
 
+  await t('pré-visualização ao vivo calcula com os itens, sem gravar nada', async () => {
+    const antes = db.prepare('SELECT COUNT(*) n FROM proposals WHERE contact_id = ?').get(contactId).n;
+    const r = await fetch(`${base}/api/solar/preview`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ solar: { ...solar, itens: [
+        { nome: 'Painel 550W', qtd: 8, precoVenda: 980, custo: 700, modulo: true, potenciaW: 550 },
+        { nome: 'Inversor 5kW', qtd: 1, precoVenda: 4200, custo: 3000, modulo: false, potenciaW: 0 },
+      ] } }),
+    });
+    const out = await r.json();
+    assert.equal(r.status, 200, JSON.stringify(out));
+    assert.equal(out.kit.venda, 12040);
+    assert.equal(out.tokens['{{solar.kwp}}'], '4,40 kWp');
+    assert.equal(out.tokens['{{solar.investimento}}'], 'R$ 12.040,00');
+    const depois = db.prepare('SELECT COUNT(*) n FROM proposals WHERE contact_id = ?').get(contactId).n;
+    assert.equal(depois, antes, 'preview não pode gravar proposta');
+  });
+
 } finally {
   server.close();
   db.prepare('DELETE FROM contacts WHERE id = ?').run(contactId);

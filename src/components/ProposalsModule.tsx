@@ -26,6 +26,7 @@ import {
   X,
 } from 'lucide-react';
 import type { Contact, ProductItem, ProposalItem } from '../types';
+import { PropostaSolarPage, type SolarPageInicial } from './PropostaSolarPage';
 import { RingGauge, SegmentBlocks, SparkCurve } from './BentoWidgets';
 import { ProposalA4Editor } from './ProposalA4Editor';
 import { DEFAULT_PROPOSAL_MARGINS, type ProposalMarginsCm } from '../lib/proposal-a4';
@@ -137,6 +138,7 @@ export function ProposalsModule({
   const [statusFilter, setStatusFilter] = useState('all');
   const [search, setSearch] = useState('');
   const [openedId, setOpenedId] = useState<string | null>(null);
+  const [solarPage, setSolarPage] = useState<SolarPageInicial | null>(null);
   const [aceiteAberto, setAceiteAberto] = useState(false);
   const [previewMode, setPreviewMode] = useState<'a4' | 'document' | 'whatsapp'>('a4');
 
@@ -193,35 +195,12 @@ export function ProposalsModule({
     });
   };
 
-  // Reabre uma proposta solar já gerada para editar itens e condições (salva atualizando a mesma proposta).
+  // Reabre uma proposta solar já gerada na página de proposta solar (salvar atualiza a mesma proposta).
   const openSolarEdit = (raw: unknown) => {
-    const p = raw as { id: string; title: string; amount: number; contact_id: string; product_id?: string | null; template_id?: string | null; doc_type: DocType; solar_json?: string };
-    let sj: Partial<SolarDraft> & { mostrarKit?: boolean } = {};
+    const p = raw as { id: string; contact_id: string; template_id?: string | null; solar_json?: string };
+    let sj: Record<string, unknown> = {};
     try { sj = JSON.parse(p.solar_json || '{}'); } catch { sj = {}; }
-    setError('');
-    setDraft({
-      mode: 'ai',
-      id: p.id,
-      doc_type: p.doc_type,
-      template_id: p.template_id || defaultTemplateIdFor('proposta'),
-      contact_id: p.contact_id,
-      product_id: p.product_id || '',
-      title: p.title || '',
-      amount: String(p.amount || ''),
-      instructions: '',
-      content_md: '',
-      solar: {
-        ...SOLAR_VAZIO,
-        consumoKwh: String(sj.consumoKwh ?? ''),
-        tarifa: String(sj.tarifa ?? '1.18'),
-        irradiacao: String(sj.irradiacao ?? '5.2'),
-        tipoLigacao: (sj.tipoLigacao as SolarDraft['tipoLigacao']) || 'monofasico',
-        kitNome: sj.kitNome ?? '',
-        itens: ((sj as { itens?: Array<{ nome: string; qtd: number; precoVenda: number; custo: number; modulo: boolean; potenciaW: number }> }).itens ?? []).map((it, i) => ({
-          key: `e${i}`, product_id: '', nome: it.nome, qtd: String(it.qtd), precoVenda: String(it.precoVenda), custo: String(it.custo), potenciaW: String(it.potenciaW), modulo: it.modulo,
-        })),
-      },
-    });
+    setSolarPage({ proposalId: p.id, contactId: p.contact_id, templateId: p.template_id || undefined, solar: sj });
   };
 
   const shown = useMemo(
@@ -1034,6 +1013,23 @@ export function ProposalsModule({
     );
   }
 
+  if (solarPage) {
+    return (
+      <PropostaSolarPage
+        contacts={contacts.map((c) => ({ id: c.id, name: c.name }))}
+        products={products.map((pr) => ({ id: pr.id, name: pr.name, price: pr.price }))}
+        inicial={solarPage}
+        onVoltar={() => setSolarPage(null)}
+        onSalvo={(proposalId) => {
+          setSolarPage(null);
+          setOpenedId(proposalId);
+          setPreviewMode('a4');
+          void refresh();
+        }}
+      />
+    );
+  }
+
   // ============================================================================
   // TELA PRINCIPAL FULL-WIDTH: DOCUMENTOS | MODELOS (GUIAS)
   // ============================================================================
@@ -1094,7 +1090,7 @@ export function ProposalsModule({
           </div>
         </article>
 
-        <article className="bento-card proposal-cta-card sys-bento-click" onClick={() => openNewDraft('proposta', 'ai')}>
+        <article className="bento-card proposal-cta-card sys-bento-click" onClick={() => setSolarPage({ templateId: 'tpl_proposta_solar_completa' })}>
           <div className="bento-head">
             <div>
               <div className="bento-title">Gerar com IA</div>

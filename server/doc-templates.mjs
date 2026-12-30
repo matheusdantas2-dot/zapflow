@@ -550,6 +550,31 @@ export function registerDocTemplateRoutes(app, { callBYOK }) {
   });
 
   // --- Geração via Python (doc_engine.py puxa todos os dados do CRM no SQLite + aplica o Modelo Guia + BYOK opcional) ---
+  // Cálculo ao vivo da proposta solar (usado pela página de proposta solar). Não grava nada.
+  app.post('/api/solar/preview', (req, res) => {
+    try {
+      const solar = req.body?.solar || {};
+      let kitItens = null;
+      try {
+        kitItens = solar.itens ? calcularKit(solar.itens) : null;
+      } catch (err) {
+        return res.status(400).json({ ok: false, error: err instanceof Error ? err.message : 'Itens do kit inválidos.' });
+      }
+      const usaItens = Boolean(kitItens && kitItens.venda > 0);
+      const r = montarTokensSolar({
+        ...solar,
+        investimento: usaItens ? kitItens.venda : 0,
+        kitKwp: usaItens ? kitItens.kWp : 0,
+        kitModulos: usaItens ? kitItens.modulos : 0,
+        kit: { nome: solar.kitNome || '', descricao: usaItens ? descreverItens(solar.itens) : '' },
+      });
+      if (!r.ok) return res.status(400).json({ ok: false, error: r.error });
+      return res.json({ ok: true, tokens: r.tokens, kit: kitItens });
+    } catch (err) {
+      return res.status(500).json({ ok: false, error: err instanceof Error ? err.message : 'Falha no cálculo.' });
+    }
+  });
+
   app.post('/api/documents/generate', async (req, res) => {
     try {
       const b = req.body || {};

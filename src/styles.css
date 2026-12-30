@@ -23765,3 +23765,32 @@ button.gst-num:hover { border-color: var(--tinta-3); }
   font-size: 12px;
   color: #b45309;
 }
+
+/* ---------------------------------------------------------------------------
+   Proposta solar (página própria): cliente, dimensionamento, kit, retorno e pagamento
+--------------------------------------------------------------------------- */
+.solar-page { display: flex; flex-direction: column; gap: 16px; }
+.solar-page-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.solar-page-head h2 { margin: 0; }
+.solar-page-acoes { display: flex; gap: 8px; flex-wrap: wrap; }
+.solar-page-grid { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(360px, 1.4fr); gap: 16px; }
+.solar-card { background: var(--surface, #fff); border: 1px solid var(--border, #e2e8f0); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.solar-card h3 { margin: 4px 0 2px; font-size: 14px; }
+.solar-card label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.solar-card input, .solar-card select { width: 100%; }
+.solar-kit-presets { display: flex; gap: 6px; flex-wrap: wrap; }
+.solar-itens-head { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; }
+.solar-item-row { display: grid; grid-template-columns: 2fr 0.6fr 0.9fr 0.9fr 0.8fr 0.6fr 0.5fr; gap: 6px; align-items: center; }
+.solar-item-row .solar-modulo { flex-direction: row; align-items: center; gap: 4px; }
+.solar-totais { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; padding-top: 6px; border-top: 1px dashed var(--border, #e2e8f0); }
+.solar-resultado-mini, .solar-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.solar-resultado-mini > div, .solar-cards > div { background: var(--surface-2, #f8fafc); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.solar-resultado-mini small, .solar-cards small { font-size: 11px; color: var(--muted, #64748b); }
+.solar-cards strong { font-size: 15px; }
+.solar-tabela { width: 100%; border-collapse: collapse; font-size: 12px; }
+.solar-tabela td { padding: 6px 4px; border-bottom: 1px solid var(--border, #e2e8f0); }
+.solar-tabela td.mono { text-align: right; }
+@media (max-width: 900px) {
+  .solar-page-grid { grid-template-columns: 1fr; }
+  .solar-item-row { grid-template-columns: 1fr 1fr; }
+}

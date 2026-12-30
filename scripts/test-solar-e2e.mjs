@@ -108,6 +108,40 @@ try {
     assert.ok(!String(a4.rodape).includes('ZapFlow OS'), 'rodapé padrão apareceu');
     assert.ok(String(a4.corpo).includes('solar-paginas'), 'corpo deve ser o modelo paginado');
   });
+  await t('itens do kit definem o valor e a potência no documento', async () => {
+    const itens = [
+      { nome: 'Painel 550W Bifacial', qtd: 8, precoVenda: 980, custo: 700, modulo: true, potenciaW: 550 },
+      { nome: 'Inversor String 5kW', qtd: 1, precoVenda: 4200, custo: 3000, modulo: false, potenciaW: 0 },
+    ];
+    const r = await gerar({ template_id: 'tpl_proposta_solar_resumo', amount: undefined, solar: { ...solar, itens, kitNome: 'Kit 500 kWh' } });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    const md = r.body.proposal.content_md;
+    assert.ok(md.includes('R$ 12.040,00'), 'venda dos itens');
+    assert.ok(md.includes('4,40 kWp'), 'potência dos módulos');
+    assert.ok(md.includes('Kit 500 kWh'), 'nome do kit');
+    assert.ok(md.includes('8x Painel 550W Bifacial'), 'descrição dos itens');
+  });
+
+  await t('salvar itens atualiza a mesma proposta e o valor', async () => {
+    const criada = await gerar({ template_id: 'tpl_proposta_solar_resumo', amount: undefined, solar });
+    assert.equal(criada.status, 201, JSON.stringify(criada.body));
+    const id = criada.body.proposal.id;
+    const itens = [{ nome: 'Painel 550W', qtd: 10, precoVenda: 1000, custo: 0, modulo: true, potenciaW: 550 }];
+    const atual = await gerar({ proposal_id: id, template_id: 'tpl_proposta_solar_resumo', amount: undefined, solar: { ...solar, itens } });
+    assert.equal(atual.status, 201, JSON.stringify(atual.body));
+    assert.equal(atual.body.proposal.id, id, 'deve atualizar a mesma proposta');
+    assert.equal(atual.body.proposal.amount, 10000);
+    assert.ok(atual.body.proposal.content_md.includes('R$ 10.000,00'));
+    const linhas = db.prepare("SELECT COUNT(*) n FROM proposals WHERE id = ?").get(id);
+    assert.equal(linhas.n, 1);
+  });
+
+  await t('itens com quantidade inválida devolvem 400', async () => {
+    const r = await gerar({ template_id: 'tpl_proposta_solar_resumo', amount: undefined, solar: { ...solar, itens: [{ nome: 'Painel', qtd: 0, precoVenda: 10 }] } });
+    assert.equal(r.status, 400);
+    assert.match(r.body.error, /Painel/);
+  });
+
 } finally {
   server.close();
   db.prepare('DELETE FROM contacts WHERE id = ?').run(contactId);

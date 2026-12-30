@@ -1,5 +1,6 @@
 import { montarTokensSolar } from './solar-proposta.mjs';
 import { TEMPLATES_SOLAR_VERT, SEM_CABECALHO } from './solar-templates.mjs';
+import { calcularKit, descreverItens } from './solar-kit.mjs';
 import { execFile } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -556,7 +557,14 @@ export function registerDocTemplateRoutes(app, { callBYOK }) {
       const contact = db.prepare('SELECT * FROM contacts WHERE id = ?').get(String(b.contact_id || ''));
       if (!contact) return res.status(400).json({ ok: false, error: 'Selecione um cliente do CRM.' });
 
-      const id = uid('prop');
+      // Com proposal_id, a geração atualiza a proposta existente (ex.: ao salvar itens e condições).
+      const id = b.proposal_id ? String(b.proposal_id) : uid('prop');
+      if (b.proposal_id) {
+        const existente = db.prepare('SELECT id, contact_id FROM proposals WHERE id = ?').get(id);
+        if (!existente || existente.contact_id !== contact.id) {
+          return res.status(404).json({ ok: false, error: 'Proposta não encontrada para este cliente.' });
+        }
+      }
       const instructions = String(b.instructions || '').trim();
 
       // Se houver chave BYOK, enriquece o miolo com IA usando os dados reais do CRM antes do Python montar a folha A4
@@ -603,19 +611,33 @@ export function registerDocTemplateRoutes(app, { callBYOK }) {
       }
 
       // Proposta solar: se vier o bloco `solar`, calcula os campos antes de chamar o Python.
-      // Kit escolhido (produto) define o investimento e aparece no documento.
+      // Itens do kit (catálogo) definem venda, potência e módulos. Sem itens, usa o kit do produto ou o valor digitado.
       let solarTokens = {};
+      let valorSolar = b.amount !== undefined && b.amount !== '' ? Number(b.amount) : null;
       if (b.solar) {
+        let kitItens = null;
+        try {
+          kitItens = b.solar.itens ? calcularKit(b.solar.itens) : null;
+        } catch (err) {
+          return res.status(400).json({ ok: false, error: err instanceof Error ? err.message : 'Itens do kit inválidos.' });
+        }
         const kitRow = b.product_id
           ? db.prepare('SELECT name, description, price FROM products WHERE id = ?').get(String(b.product_id))
           : null;
+        const usaItens = kitItens && kitItens.venda > 0;
         const r = montarTokensSolar({
           ...b.solar,
-          investimento: kitRow && kitRow.price > 0 ? kitRow.price : b.amount,
-          kit: kitRow ? { nome: kitRow.name, descricao: kitRow.description, preco: kitRow.price } : null,
+          investimento: usaItens ? kitItens.venda : kitRow && kitRow.price > 0 ? kitRow.price : b.amount,
+          kitKwp: usaItens ? kitItens.kWp : 0,
+          kitModulos: usaItens ? kitItens.modulos : 0,
+          kit: {
+            nome: b.solar.kitNome || (kitRow ? kitRow.name : ''),
+            descricao: usaItens ? descreverItens(b.solar.itens) : (kitRow ? kitRow.description : ''),
+          },
         });
         if (!r.ok) return res.status(400).json({ ok: false, error: r.error });
         solarTokens = r.tokens;
+        if (usaItens) valorSolar = kitItens.venda;
       }
 
       const pyOut = await runPythonDocEngine({
@@ -627,7 +649,7 @@ export function registerDocTemplateRoutes(app, { callBYOK }) {
         template_id: b.template_id || null,
         product_id: b.product_id || null,
         title: b.title || null,
-        amount: b.amount !== undefined && b.amount !== '' ? Number(b.amount) : null,
+        amount: valorSolar,
         instructions,
         ai_scope_text: aiScopeText,
         doc_code: id.toUpperCase().slice(0, 12),
@@ -635,22 +657,37 @@ export function registerDocTemplateRoutes(app, { callBYOK }) {
       });
 
       const nowIso = new Date().toISOString();
-      db.prepare(
-        `INSERT INTO proposals (id, contact_id, product_id, doc_type, template_id, title, amount, content_md, a4_json, solar_json, status, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?)`
-      ).run(
-        id,
-        contact.id,
-        pyOut.product_id || null,
-        docType,
-        pyOut.template_id || null,
-        pyOut.title,
-        pyOut.amount,
-        pyOut.content_md,
-        JSON.stringify(pyOut.a4),
-        b.solar ? JSON.stringify(b.solar) : '',
-        nowIso
-      );
+      if (b.proposal_id) {
+        db.prepare(
+          `UPDATE proposals SET product_id = ?, template_id = ?, title = ?, amount = ?, content_md = ?, a4_json = ?, solar_json = ? WHERE id = ?`
+        ).run(
+          pyOut.product_id || null,
+          pyOut.template_id || null,
+          pyOut.title,
+          pyOut.amount,
+          pyOut.content_md,
+          JSON.stringify(pyOut.a4),
+          b.solar ? JSON.stringify(b.solar) : '',
+          id
+        );
+      } else {
+        db.prepare(
+          `INSERT INTO proposals (id, contact_id, product_id, doc_type, template_id, title, amount, content_md, a4_json, solar_json, status, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?)`
+        ).run(
+          id,
+          contact.id,
+          pyOut.product_id || null,
+          docType,
+          pyOut.template_id || null,
+          pyOut.title,
+          pyOut.amount,
+          pyOut.content_md,
+          JSON.stringify(pyOut.a4),
+          b.solar ? JSON.stringify(b.solar) : '',
+          nowIso
+        );
+      }
 
       if (docType === 'proposta') {
         db.prepare("UPDATE contacts SET stage = 'proposta', deal_value = ? WHERE id = ? AND stage NOT IN ('fechado','perdido')").run(pyOut.amount, contact.id);

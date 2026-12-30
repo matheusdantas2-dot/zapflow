@@ -51,6 +51,21 @@ export function dimensionarSistema(p) {
   };
 }
 
+/** Dimensionamento a partir de um kit montado (potência e módulos vêm dos itens). */
+export function dimensionarComKit({ kWp, modulos, irradiacao, eficiencia, modPotW }) {
+  const efic = eficiencia ?? PADROES.eficiencia;
+  const geracaoMensal = kWp * irradiacao * 30 * efic;
+  return {
+    kWp: round(kWp, 2),
+    modulos,
+    modPotW: modPotW ?? (modulos > 0 ? Math.round((kWp * 1000) / modulos) : PADROES.modPotW),
+    geracaoMensal: round(geracaoMensal, 1),
+    geracaoAnual: round(geracaoMensal * 12, 1),
+    geracaoPorMes: FATOR_MENSAL.map((f) => round((geracaoMensal * f) / MEDIA_FATORES, 1)),
+    areaM2: round(kWp * PADROES.m2PorKwp, 1),
+  };
+}
+
 /** Tabela Price: parcela mensal de `valor` a `taxaMensal` (%) em `n` meses. */
 export function tabelaPrice(valor, taxaMensal, n) {
   if (taxaMensal <= 0) return valor / n;

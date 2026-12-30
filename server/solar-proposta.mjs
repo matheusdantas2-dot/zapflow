@@ -1,6 +1,6 @@
 // Monta os campos {{solar.*}} das propostas solares, já formatados em pt-BR.
 // Usa solar.mjs para o cálculo; o doc_engine.py só substitui os textos.
-import { dimensionarSistema, calcularRetorno, opcoesPagamento, PADROES } from './solar.mjs';
+import { dimensionarSistema, dimensionarComKit, calcularRetorno, opcoesPagamento, PADROES } from './solar.mjs';
 
 const fmtNum = (v, casas = 0) =>
   new Intl.NumberFormat('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas }).format(Number(v) || 0);
@@ -71,7 +71,10 @@ export function montarTokensSolar(e) {
   if (!TIPOS[tipo]) return { ok: false, error: `Tipo de ligação inválido: ${tipo}` };
 
   try {
-    const dim = dimensionarSistema({ consumoKwh: consumo, irradiacao: irr, cobertura, eficiencia: e.eficiencia, modPotW: e.modPotW });
+    // Com kit montado, potência e módulos vêm dos itens; senão são calculados pelo consumo.
+    const dim = e.kitKwp > 0 && e.kitModulos > 0
+      ? dimensionarComKit({ kWp: e.kitKwp, modulos: e.kitModulos, irradiacao: irr, eficiencia: e.eficiencia })
+      : dimensionarSistema({ consumoKwh: consumo, irradiacao: irr, cobertura, eficiencia: e.eficiencia, modPotW: e.modPotW });
     const ret = calcularRetorno({
       consumoKwh: consumo, tarifa, investimento, cobertura, minimoKwh,
       inflacaoAno: e.inflacaoAno, degradacaoAno: e.degradacaoAno,

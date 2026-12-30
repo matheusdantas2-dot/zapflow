@@ -73,12 +73,33 @@ type GenerateDraft = {
   amount: string;
   instructions: string;
   content_md: string;
-  solar?: { consumoKwh: string; tarifa: string; irradiacao: string; tipoLigacao: 'monofasico' | 'bifasico' | 'trifasico' };
+  solar?: SolarDraft;
 };
 
 // Modelos solares: 'tpl_proposta_solar' (básico), '..._resumo' e '..._completa' (padrão Vert).
 const isTemplateSolar = (id: string) => id.startsWith('tpl_proposta_solar');
-const SOLAR_VAZIO = { consumoKwh: '', tarifa: '1.18', irradiacao: '5.2', tipoLigacao: 'monofasico' as const };
+type SolarItemDraft = { key: string; product_id: string; nome: string; qtd: string; precoVenda: string; custo: string; potenciaW: string; modulo: boolean };
+type SolarDraft = {
+  consumoKwh: string; tarifa: string; irradiacao: string;
+  tipoLigacao: 'monofasico' | 'bifasico' | 'trifasico';
+  kitNome: string; kitConsumo: string; itens: SolarItemDraft[];
+};
+const SOLAR_VAZIO: SolarDraft = { consumoKwh: '', tarifa: '1.18', irradiacao: '5.2', tipoLigacao: 'monofasico', kitNome: '', kitConsumo: '', itens: [] };
+const KIT_PRESETS_UI = [300, 500, 800, 1000, 1500, 2000];
+const solarDe = (d: GenerateDraft): SolarDraft => ({ ...SOLAR_VAZIO, ...(d.solar ?? {}) });
+// Totais do kit para mostrar na tela (o servidor recalcula ao salvar).
+const totaisKitUI = (itens: SolarItemDraft[]) => {
+  let venda = 0, custo = 0, kWp = 0;
+  for (const it of itens) {
+    const q = Number(it.qtd) || 0;
+    venda += q * (Number(it.precoVenda) || 0);
+    custo += q * (Number(it.custo) || 0);
+    if (it.modulo && Number(it.potenciaW) > 0) kWp += (q * Number(it.potenciaW)) / 1000;
+  }
+  const margem = venda > 0 ? ((venda - custo) / venda) * 100 : 0;
+  return { venda, custo, margem, kWp: Math.round(kWp * 100) / 100 };
+};
+const solarJsonDe = (p: unknown): string => String((p as { solar_json?: string }).solar_json || '');
 
 const STATUS_LABELS: Record<string, string> = {
   draft: 'Rascunho',
@@ -172,6 +193,37 @@ export function ProposalsModule({
     });
   };
 
+  // Reabre uma proposta solar já gerada para editar itens e condições (salva atualizando a mesma proposta).
+  const openSolarEdit = (raw: unknown) => {
+    const p = raw as { id: string; title: string; amount: number; contact_id: string; product_id?: string | null; template_id?: string | null; doc_type: DocType; solar_json?: string };
+    let sj: Partial<SolarDraft> & { mostrarKit?: boolean } = {};
+    try { sj = JSON.parse(p.solar_json || '{}'); } catch { sj = {}; }
+    setError('');
+    setDraft({
+      mode: 'ai',
+      id: p.id,
+      doc_type: p.doc_type,
+      template_id: p.template_id || defaultTemplateIdFor('proposta'),
+      contact_id: p.contact_id,
+      product_id: p.product_id || '',
+      title: p.title || '',
+      amount: String(p.amount || ''),
+      instructions: '',
+      content_md: '',
+      solar: {
+        ...SOLAR_VAZIO,
+        consumoKwh: String(sj.consumoKwh ?? ''),
+        tarifa: String(sj.tarifa ?? '1.18'),
+        irradiacao: String(sj.irradiacao ?? '5.2'),
+        tipoLigacao: (sj.tipoLigacao as SolarDraft['tipoLigacao']) || 'monofasico',
+        kitNome: sj.kitNome ?? '',
+        itens: ((sj as { itens?: Array<{ nome: string; qtd: number; precoVenda: number; custo: number; modulo: boolean; potenciaW: number }> }).itens ?? []).map((it, i) => ({
+          key: `e${i}`, product_id: '', nome: it.nome, qtd: String(it.qtd), precoVenda: String(it.precoVenda), custo: String(it.custo), potenciaW: String(it.potenciaW), modulo: it.modulo,
+        })),
+      },
+    });
+  };
+
   const shown = useMemo(
     () =>
       proposals.filter((p) => {
@@ -218,7 +270,7 @@ export function ProposalsModule({
     if (!draft || busy) return;
     setBusy(true); setError('');
     try {
-      if (draft.mode === 'ai' && !draft.id) {
+      if (draft.mode === 'ai' && (!draft.id || isTemplateSolar(draft.template_id))) {
         const response = await fetch('/api/documents/generate', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -230,12 +282,17 @@ export function ProposalsModule({
             title: draft.title || undefined,
             amount: draft.amount !== '' ? Number(draft.amount) : undefined,
             instructions: draft.instructions || undefined,
+            proposal_id: draft.id || undefined,
             solar: isTemplateSolar(draft.template_id) && draft.solar
               ? {
                   consumoKwh: Number(draft.solar.consumoKwh),
                   tarifa: Number(draft.solar.tarifa),
                   irradiacao: Number(draft.solar.irradiacao),
                   tipoLigacao: draft.solar.tipoLigacao,
+                  kitNome: draft.solar.kitNome || undefined,
+                  itens: draft.solar.itens
+                    .filter((i) => i.product_id || i.nome)
+                    .map((i) => ({ nome: i.nome, qtd: Number(i.qtd), precoVenda: Number(i.precoVenda) || 0, custo: Number(i.custo) || 0, modulo: i.modulo, potenciaW: Number(i.potenciaW) || 0 })),
                 }
               : undefined,
           }),
@@ -722,37 +779,97 @@ export function ProposalsModule({
               </label>
             )}
 
-            {draft.mode === 'ai' && !draft.id && isTemplateSolar(draft.template_id) && (
-              <div className="sys-form-grid">
-                <label>
-                  Consumo médio (kWh/mês)
-                  <input required type="number" min="1" step="1" className="mono"
-                    value={draft.solar?.consumoKwh ?? ''}
-                    onChange={(e) => setDraft({ ...draft, solar: { ...(draft.solar ?? SOLAR_VAZIO), consumoKwh: e.target.value } })} />
-                </label>
-                <label>
-                  Tarifa (R$/kWh)
-                  <input required type="number" min="0.01" step="0.01" className="mono"
-                    value={draft.solar?.tarifa ?? SOLAR_VAZIO.tarifa}
-                    onChange={(e) => setDraft({ ...draft, solar: { ...(draft.solar ?? SOLAR_VAZIO), tarifa: e.target.value } })} />
-                </label>
-                <label>
-                  Irradiação (kWh/m²/dia)
-                  <input required type="number" min="0.1" step="0.1" className="mono"
-                    value={draft.solar?.irradiacao ?? SOLAR_VAZIO.irradiacao}
-                    onChange={(e) => setDraft({ ...draft, solar: { ...(draft.solar ?? SOLAR_VAZIO), irradiacao: e.target.value } })} />
-                </label>
-                <label>
-                  Tipo de ligação
-                  <select value={draft.solar?.tipoLigacao ?? SOLAR_VAZIO.tipoLigacao}
-                    onChange={(e) => setDraft({ ...draft, solar: { ...(draft.solar ?? SOLAR_VAZIO), tipoLigacao: e.target.value as 'monofasico' | 'bifasico' | 'trifasico' } })}>
-                    <option value="monofasico">Monofásico</option>
-                    <option value="bifasico">Bifásico</option>
-                    <option value="trifasico">Trifásico</option>
-                  </select>
-                </label>
-              </div>
-            )}
+            {draft.mode === 'ai' && isTemplateSolar(draft.template_id) && (() => {
+              const sd = solarDe(draft);
+              const setSolar = (patch: Partial<SolarDraft>) => setDraft({ ...draft, solar: { ...sd, ...patch } });
+              const setItem = (key: string, patch: Partial<SolarItemDraft>) =>
+                setSolar({ itens: sd.itens.map((it) => (it.key === key ? { ...it, ...patch } : it)) });
+              const tot = totaisKitUI(sd.itens);
+              return (
+                <div className="solar-kit">
+                  <div className="sys-form-grid">
+                    <label>
+                      Consumo médio (kWh/mês)
+                      <input required type="number" min="1" step="1" className="mono" value={sd.consumoKwh}
+                        onChange={(e) => setSolar({ consumoKwh: e.target.value })} />
+                    </label>
+                    <label>
+                      Tarifa (R$/kWh)
+                      <input required type="number" min="0.01" step="0.01" className="mono" value={sd.tarifa}
+                        onChange={(e) => setSolar({ tarifa: e.target.value })} />
+                    </label>
+                    <label>
+                      Irradiação (kWh/m²/dia)
+                      <input required type="number" min="0.1" step="0.1" className="mono" value={sd.irradiacao}
+                        onChange={(e) => setSolar({ irradiacao: e.target.value })} />
+                    </label>
+                    <label>
+                      Tipo de ligação
+                      <select value={sd.tipoLigacao} onChange={(e) => setSolar({ tipoLigacao: e.target.value as SolarDraft['tipoLigacao'] })}>
+                        <option value="monofasico">Monofásico</option>
+                        <option value="bifasico">Bifásico</option>
+                        <option value="trifasico">Trifásico</option>
+                      </select>
+                    </label>
+                  </div>
+
+                  <div className="solar-kit-presets">
+                    {KIT_PRESETS_UI.map((k) => (
+                      <button key={k} type="button" className={sd.kitConsumo === String(k) ? 'btn btn-acao' : 'btn'}
+                        onClick={() => setSolar({ kitNome: `Kit ${k.toLocaleString('pt-BR')} kWh`, kitConsumo: String(k) })}>
+                        Kit {k.toLocaleString('pt-BR')} kWh
+                      </button>
+                    ))}
+                  </div>
+                  <div className="sys-form-grid">
+                    <label>
+                      Nome do kit (na proposta)
+                      <input maxLength={120} value={sd.kitNome} onChange={(e) => setSolar({ kitNome: e.target.value })} />
+                    </label>
+                    <label>
+                      Consumo de referência (kWh/mês)
+                      <input type="number" min="0" step="1" className="mono" value={sd.kitConsumo} onChange={(e) => setSolar({ kitConsumo: e.target.value })} />
+                    </label>
+                  </div>
+
+                  <div className="solar-itens">
+                    <div className="solar-itens-head">
+                      <strong>Itens do kit (catálogo)</strong>
+                      <button type="button" className="btn" onClick={() => setSolar({ itens: [...sd.itens, { key: Math.random().toString(36).slice(2, 9), product_id: '', nome: '', qtd: '1', precoVenda: '', custo: '', potenciaW: '', modulo: false }] })}>
+                        + Adicionar item
+                      </button>
+                    </div>
+                    {sd.itens.map((it) => (
+                      <div key={it.key} className="solar-item-row">
+                        <select value={it.product_id}
+                          onChange={(e) => {
+                            const prod = products.find((x) => x.id === e.target.value);
+                            setItem(it.key, { product_id: e.target.value, nome: prod?.name ?? '', precoVenda: prod ? String(prod.price) : it.precoVenda });
+                          }}>
+                          <option value="">Escolha o item</option>
+                          {products.map((pr) => <option key={pr.id} value={pr.id}>{pr.name} · {money(pr.price)}</option>)}
+                        </select>
+                        <input type="number" min="1" step="1" className="mono" placeholder="Qtd" value={it.qtd} onChange={(e) => setItem(it.key, { qtd: e.target.value })} />
+                        <input type="number" min="0" step="0.01" className="mono" placeholder="Venda (R$)" value={it.precoVenda} onChange={(e) => setItem(it.key, { precoVenda: e.target.value })} />
+                        <input type="number" min="0" step="0.01" className="mono" placeholder="Custo (R$)" value={it.custo} onChange={(e) => setItem(it.key, { custo: e.target.value })} />
+                        <label className="solar-modulo">
+                          <input type="checkbox" checked={it.modulo} onChange={(e) => setItem(it.key, { modulo: e.target.checked })} /> Módulo
+                        </label>
+                        <input type="number" min="0" step="1" className="mono" placeholder="W" disabled={!it.modulo} value={it.potenciaW} onChange={(e) => setItem(it.key, { potenciaW: e.target.value })} />
+                        <button type="button" className="btn" onClick={() => setSolar({ itens: sd.itens.filter((x) => x.key !== it.key) })}>Remover</button>
+                      </div>
+                    ))}
+                    <div className="solar-totais">
+                      <span>Venda <strong>{money(tot.venda)}</strong></span>
+                      <span>Custo <strong>{money(tot.custo)}</strong></span>
+                      <span>Margem <strong>{tot.margem.toFixed(1)}%</strong></span>
+                      <span>Potência <strong>{tot.kWp} kWp</strong></span>
+                    </div>
+                    <small className="muted">Os itens definem o investimento e a potência. Sem itens, o sistema usa o valor do campo abaixo ou fica "A definir".</small>
+                  </div>
+                </div>
+              );
+            })()}
 
             {draft.doc_type !== 'aviso' && (
               <label>
@@ -1074,6 +1191,9 @@ export function ProposalsModule({
                       <button type="button" className="btn" onClick={() => { setOpenedId(p.id); setPreviewMode('a4'); }}>
                         <FileText size={14} /> Abrir A4
                       </button>
+                      {solarJsonDe(p) ? (
+                        <button type="button" className="btn" onClick={() => openSolarEdit(p)}>Editar itens</button>
+                      ) : null}
                       <button type="button" className="btn" onClick={() => duplicate(p)} title="Duplicar"><Files size={14} /></button>
                       {(p.status === 'draft' || p.status === 'rejected') && (
                         <button type="button" className={`btn ${confirmDeleteId === p.id ? 'btn-perigo' : ''}`} onClick={() => remove(p)} title="Excluir"><Trash2 size={14} /></button>

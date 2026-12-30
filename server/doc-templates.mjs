@@ -1,3 +1,4 @@
+import { montarTokensSolar } from './solar-proposta.mjs';
 import { execFile } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -46,6 +47,7 @@ db.exec(`
 `);
 
 try { db.exec("ALTER TABLE proposals ADD COLUMN a4_json TEXT NOT NULL DEFAULT ''"); } catch {}
+try { db.exec("ALTER TABLE proposals ADD COLUMN solar_json TEXT NOT NULL DEFAULT ''"); } catch {}
 try { db.exec("ALTER TABLE proposals ADD COLUMN template_id TEXT"); } catch {}
 try { db.exec("ALTER TABLE document_templates ADD COLUMN theme TEXT NOT NULL DEFAULT 'executivo'"); } catch {}
 
@@ -335,6 +337,36 @@ const DEFAULT_TEMPLATES = [
       <span>Destinatário: {{cliente.nome}} · {{proposta.data}}</span>
     </div>`,
   },
+  {
+    id: 'tpl_proposta_solar',
+    doc_type: 'proposta',
+    theme: 'executivo',
+    isDefault: false,
+    name: 'Proposta Solar Fotovoltaica',
+    description: 'Dimensionamento, geração, economia em 25 anos e payback a partir do consumo do cliente.',
+    header_html: '',
+    body_html: `<div class="a4-banner">
+  <div class="a4-banner-sub">PROPOSTA DE ENERGIA SOLAR · REF. {{proposta.codigo}}</div>
+  <div class="a4-banner-title">{{proposta.titulo}}</div>
+</div>
+<div class="a4-meta-grid">
+  <div class="a4-meta-card"><span>Preparada para</span><strong>{{cliente.nome}}</strong></div>
+  <div class="a4-meta-card"><span>Validade</span><strong>Até {{proposta.validade}}</strong></div>
+  <div class="a4-meta-card"><span>Investimento</span><strong>{{proposta.valor}}</strong></div>
+</div>
+<h3>1. Seu consumo e a irradiação local</h3>
+<p>Consumo médio: {{solar.consumo}} · Tarifa: {{solar.tarifa}} · Ligação: {{solar.tipo_ligacao}} · Irradiação: {{solar.irradiacao}}</p>
+<h3>2. Sistema dimensionado</h3>
+<p>Potência instalada: {{solar.kwp}}, com {{solar.modulos}}. Área aproximada: {{solar.area}}.</p>
+<p>Geração estimada: {{solar.geracao_mensal}} por mês e {{solar.geracao_anual}} por ano.</p>
+<h3>3. Economia na conta de luz</h3>
+<p>Fatura atual: {{solar.fatura_atual}} por mês. Com o sistema: {{solar.fatura_com}} por mês, economia de {{solar.economia_mes}} por mês ({{solar.economia_ano1}} no primeiro ano).</p>
+<p>Economia acumulada em 25 anos, considerando o reajuste da tarifa e a perda de geração dos módulos: {{solar.economia_25}}.</p>
+<h3>4. Retorno do investimento</h3>
+<p>Payback: {{solar.payback}}. Retorno anual sobre o investimento: {{solar.retorno_anual}}.</p>
+<div class="a4-callout"><strong>Importante:</strong> valores estimados a partir do consumo informado. A geração real depende de irradiação, orientação, sombreamento e aprovação da concessionária.</div>`,
+    footer_html: '',
+  },
 ];
 
 function seedDefaultTemplates() {
@@ -362,7 +394,7 @@ function seedDefaultTemplates() {
         tpl.footer_html,
         JSON.stringify(DEFAULT_MARGINS),
         tpl.theme,
-        1,
+        tpl.isDefault === false ? 0 : 1,
         now,
         now
       );
@@ -558,6 +590,14 @@ export function registerDocTemplateRoutes(app, { callBYOK }) {
         }
       }
 
+      // Proposta solar: se vier o bloco `solar`, calcula os campos antes de chamar o Python.
+      let solarTokens = {};
+      if (b.solar) {
+        const r = montarTokensSolar({ ...b.solar, investimento: b.solar.investimento ?? b.amount });
+        if (!r.ok) return res.status(400).json({ ok: false, error: r.error });
+        solarTokens = r.tokens;
+      }
+
       const pyOut = await runPythonDocEngine({
         action: 'generate',
         // Banco da unidade atual (DB_PATH é sempre o da principal: a filial geraria com os dados da matriz).
@@ -571,12 +611,13 @@ export function registerDocTemplateRoutes(app, { callBYOK }) {
         instructions,
         ai_scope_text: aiScopeText,
         doc_code: id.toUpperCase().slice(0, 12),
+        solar_tokens: solarTokens,
       });
 
       const nowIso = new Date().toISOString();
       db.prepare(
-        `INSERT INTO proposals (id, contact_id, product_id, doc_type, template_id, title, amount, content_md, a4_json, status, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?)`
+        `INSERT INTO proposals (id, contact_id, product_id, doc_type, template_id, title, amount, content_md, a4_json, solar_json, status, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?)`
       ).run(
         id,
         contact.id,
@@ -587,6 +628,7 @@ export function registerDocTemplateRoutes(app, { callBYOK }) {
         pyOut.amount,
         pyOut.content_md,
         JSON.stringify(pyOut.a4),
+        b.solar ? JSON.stringify(b.solar) : '',
         nowIso
       );
 

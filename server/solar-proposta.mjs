@@ -1,0 +1,80 @@
+// Monta os campos {{solar.*}} das propostas solares, já formatados em pt-BR.
+// Usa o módulo de cálculo solar.mjs; o doc_engine.py só substitui os textos.
+import { dimensionarSistema, calcularRetorno, DISPONIBILIDADE_KWH } from './solar.mjs';
+
+const fmtNum = (v, casas = 0) =>
+  new Intl.NumberFormat('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas }).format(Number(v) || 0);
+// Troca o espaço não separável do Intl por espaço comum, igual ao format_brl do doc_engine.py.
+const fmtBRL = (v) =>
+  new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(v) || 0).replace(/\u00a0/g, ' ');
+const TIPOS = { monofasico: 'Monofásico', bifasico: 'Bifásico', trifasico: 'Trifásico' };
+
+// Todos os campos disponíveis no modelo de proposta solar.
+export const TOKENS_SOLAR = [
+  '{{solar.consumo}}', '{{solar.tarifa}}', '{{solar.tipo_ligacao}}', '{{solar.irradiacao}}',
+  '{{solar.kwp}}', '{{solar.modulos}}', '{{solar.geracao_mensal}}', '{{solar.geracao_anual}}', '{{solar.area}}',
+  '{{solar.fatura_atual}}', '{{solar.fatura_com}}', '{{solar.economia_mes}}', '{{solar.economia_ano1}}',
+  '{{solar.economia_25}}', '{{solar.payback}}', '{{solar.retorno_anual}}',
+];
+
+function textoPayback(meses, investimento) {
+  if (!(investimento > 0)) return '—';
+  if (meses === null) return 'Não se paga no horizonte de 25 anos';
+  const anos = Math.floor(meses / 12);
+  const resto = meses % 12;
+  if (anos === 0) return `${resto} mês(es)`;
+  if (resto === 0) return `${anos} ano(s)`;
+  return `${anos} ano(s) e ${resto} mês(es)`;
+}
+
+/**
+ * @param {{consumoKwh:number, tarifa:number, irradiacao:number, tipoLigacao?:string,
+ *          investimento?:number, cobertura?:number, eficiencia?:number, modPotW?:number,
+ *          inflacaoAno?:number, degradacaoAno?:number}} e
+ * @returns {{ok:true, tokens:Record<string,string>, calculo:object} | {ok:false, error:string}}
+ */
+export function montarTokensSolar(e) {
+  const consumo = Number(e.consumoKwh);
+  const tarifa = Number(e.tarifa);
+  const irr = Number(e.irradiacao);
+  const tipo = e.tipoLigacao ?? 'monofasico';
+  const investimento = Number(e.investimento) || 0;
+
+  if (!(consumo > 0)) return { ok: false, error: 'Informe o consumo médio mensal (kWh) do cliente.' };
+  if (!(tarifa > 0)) return { ok: false, error: 'Informe a tarifa de energia (R$/kWh).' };
+  if (!(irr > 0)) return { ok: false, error: 'Informe a irradiação local (kWh/m²/dia).' };
+  if (!DISPONIBILIDADE_KWH[tipo]) return { ok: false, error: `Tipo de ligação inválido: ${tipo}` };
+
+  try {
+    const dim = dimensionarSistema({
+      consumoKwh: consumo, irradiacao: irr, cobertura: e.cobertura,
+      eficiencia: e.eficiencia, modPotW: e.modPotW,
+    });
+    const ret = calcularRetorno({
+      consumoKwh: consumo, tarifa, tipoLigacao: tipo, investimento,
+      inflacaoAno: e.inflacaoAno, degradacaoAno: e.degradacaoAno,
+    });
+
+    const tokens = {
+      '{{solar.consumo}}': `${fmtNum(consumo)} kWh/mês`,
+      '{{solar.tarifa}}': `${fmtBRL(tarifa)}/kWh`,
+      '{{solar.tipo_ligacao}}': TIPOS[tipo],
+      '{{solar.irradiacao}}': `${fmtNum(irr, 2)} kWh/m²/dia`,
+      '{{solar.kwp}}': `${fmtNum(dim.kWp, 2)} kWp`,
+      '{{solar.modulos}}': `${dim.modulos} módulos de ${dim.modPotW} W`,
+      '{{solar.geracao_mensal}}': `${fmtNum(dim.geracaoMensal)} kWh`,
+      '{{solar.geracao_anual}}': `${fmtNum(dim.geracaoAnual)} kWh`,
+      '{{solar.area}}': `${fmtNum(dim.areaM2, 1)} m²`,
+      '{{solar.fatura_atual}}': fmtBRL(ret.faturaSem),
+      '{{solar.fatura_com}}': fmtBRL(ret.faturaCom),
+      '{{solar.economia_mes}}': fmtBRL(ret.abatimentoMensal),
+      '{{solar.economia_ano1}}': fmtBRL(ret.economiaAno1),
+      '{{solar.economia_25}}': fmtBRL(ret.economiaTotal),
+      '{{solar.payback}}': textoPayback(ret.paybackMeses, investimento),
+      '{{solar.retorno_anual}}': investimento > 0 ? `${fmtNum(ret.retornoAnualPct, 2)}%` : '—',
+    };
+    return { ok: true, tokens, calculo: { dim, ret } };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Falha no cálculo solar.' };
+  }
+}

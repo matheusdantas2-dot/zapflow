@@ -73,7 +73,11 @@ type GenerateDraft = {
   amount: string;
   instructions: string;
   content_md: string;
+  solar?: { consumoKwh: string; tarifa: string; irradiacao: string; tipoLigacao: 'monofasico' | 'bifasico' | 'trifasico' };
 };
+
+const TEMPLATE_SOLAR_ID = 'tpl_proposta_solar';
+const SOLAR_VAZIO = { consumoKwh: '', tarifa: '1.18', irradiacao: '5.2', tipoLigacao: 'monofasico' as const };
 
 const STATUS_LABELS: Record<string, string> = {
   draft: 'Rascunho',
@@ -225,6 +229,14 @@ export function ProposalsModule({
             title: draft.title || undefined,
             amount: draft.amount !== '' ? Number(draft.amount) : undefined,
             instructions: draft.instructions || undefined,
+            solar: draft.template_id === TEMPLATE_SOLAR_ID && draft.solar
+              ? {
+                  consumoKwh: Number(draft.solar.consumoKwh),
+                  tarifa: Number(draft.solar.tarifa),
+                  irradiacao: Number(draft.solar.irradiacao),
+                  tipoLigacao: draft.solar.tipoLigacao,
+                }
+              : undefined,
           }),
         });
         const out = await response.json();
@@ -707,6 +719,38 @@ export function ProposalsModule({
                   ))}
                 </select>
               </label>
+            )}
+
+            {draft.mode === 'ai' && !draft.id && draft.template_id === TEMPLATE_SOLAR_ID && (
+              <div className="sys-form-grid">
+                <label>
+                  Consumo médio (kWh/mês)
+                  <input required type="number" min="1" step="1" className="mono"
+                    value={draft.solar?.consumoKwh ?? ''}
+                    onChange={(e) => setDraft({ ...draft, solar: { ...(draft.solar ?? SOLAR_VAZIO), consumoKwh: e.target.value } })} />
+                </label>
+                <label>
+                  Tarifa (R$/kWh)
+                  <input required type="number" min="0.01" step="0.01" className="mono"
+                    value={draft.solar?.tarifa ?? SOLAR_VAZIO.tarifa}
+                    onChange={(e) => setDraft({ ...draft, solar: { ...(draft.solar ?? SOLAR_VAZIO), tarifa: e.target.value } })} />
+                </label>
+                <label>
+                  Irradiação (kWh/m²/dia)
+                  <input required type="number" min="0.1" step="0.1" className="mono"
+                    value={draft.solar?.irradiacao ?? SOLAR_VAZIO.irradiacao}
+                    onChange={(e) => setDraft({ ...draft, solar: { ...(draft.solar ?? SOLAR_VAZIO), irradiacao: e.target.value } })} />
+                </label>
+                <label>
+                  Tipo de ligação
+                  <select value={draft.solar?.tipoLigacao ?? SOLAR_VAZIO.tipoLigacao}
+                    onChange={(e) => setDraft({ ...draft, solar: { ...(draft.solar ?? SOLAR_VAZIO), tipoLigacao: e.target.value as 'monofasico' | 'bifasico' | 'trifasico' } })}>
+                    <option value="monofasico">Monofásico</option>
+                    <option value="bifasico">Bifásico</option>
+                    <option value="trifasico">Trifásico</option>
+                  </select>
+                </label>
+              </div>
             )}
 
             {draft.doc_type !== 'aviso' && (

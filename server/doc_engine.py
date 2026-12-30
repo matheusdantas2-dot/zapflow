@@ -350,10 +350,16 @@ def handle_generate(payload: dict) -> dict:
         "{{ia.escopo}}": text_to_html(ai_scope_text),
     }
 
+    # Campos solares já formatados pelo Node (server/solar-proposta.mjs).
+    for k, v in (payload.get("solar_tokens") or {}).items():
+        tokens[str(k)] = html.escape(str(v))
+
     def fill(tpl_html: str) -> str:
         res = str(tpl_html or "")
         for k, v in tokens.items():
             res = res.replace(k, v)
+        # Campos solares sem valor (proposta não solar) viram traço, sem {{ }} aparecendo no PDF.
+        res = re.sub(r"\{\{solar\.[a-z0-9_]+\}\}", "—", res)
         return res
 
     raw_header = template["header_html"] if template else ""

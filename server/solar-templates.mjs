@@ -22,7 +22,7 @@ const card = (rotulo, valor, sub, escuro = false) => `<div style="background:${e
 </div>`;
 
 // Folha de conteúdo: faixa superior com logo, título, código, emissão e validade; rodapé Vert.
-const folha = (titulo, conteudo) => `<section class="pag" style="${FOLHA}">
+const folha = (titulo, conteudo) => `<div class="pag" style="${FOLHA}">
   <div style="${BANDA}">
     <img src="${VERT_LOGO_BRANCO}" alt="Vert Energie" style="height:34px;" />
     <div style="text-align:right;">
@@ -32,7 +32,7 @@ const folha = (titulo, conteudo) => `<section class="pag" style="${FOLHA}">
   </div>
   <div style="${MEIO}">${conteudo}</div>
   <div style="${RODAPE}">${RODAPE_TEXTO}</div>
-</section>`;
+</div>`;
 
 // ---------------------------------------------------------------------------
 // MODELO 1: PROPOSTA RESUMO (uma folha)
@@ -85,7 +85,7 @@ export const BODY_RESUMO = `<div class="solar-paginas" style="width:210mm;">${fo
 // ---------------------------------------------------------------------------
 // MODELO 2: PROPOSTA COMPLETA (7 folhas)
 // ---------------------------------------------------------------------------
-const CAPA = `<section class="pag" style="${FOLHA}background:${C.escuro};color:#fff;">
+const CAPA = `<div class="pag" style="${FOLHA}background:${C.escuro};color:#fff;">
   <div style="position:absolute;top:0;left:0;right:0;bottom:0;padding:26mm 22mm;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;text-align:center;">
     <div>
       <img src="${VERT_LOGO_BRANCO}" alt="Vert Energie" style="height:120px;" />
@@ -110,7 +110,7 @@ const CAPA = `<section class="pag" style="${FOLHA}background:${C.escuro};color:#
       <td><div style="color:${C.verde};font-size:8pt;">INVESTIMENTO TOTAL</div><div style="font-size:18pt;font-weight:bold;">{{solar.investimento}}</div></td>
     </tr></table>
   </div>
-</section>`;
+</div>`;
 
 const SOBRE = folha('SOBRE A VERT ENERGIE', `
   <div>

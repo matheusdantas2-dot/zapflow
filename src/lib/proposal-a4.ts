@@ -154,11 +154,11 @@ function buildPaginasPrintHtml(corpo: string, title: string): string {
     * { box-sizing: border-box; }
     html, body { margin: 0; padding: 0; background: #e2e8f0; }
     .solar-paginas { margin: 0 auto; }
-    @media screen { section.pag { margin: 24px auto; box-shadow: 0 8px 32px rgba(15, 23, 42, 0.16); } }
+    @media screen { .pag { margin: 24px auto; box-shadow: 0 8px 32px rgba(15, 23, 42, 0.16); } }
     @media print {
       html, body { background: #ffffff; }
-      section.pag { margin: 0 !important; box-shadow: none !important; page-break-after: always; break-after: page; }
-      section.pag:last-child { page-break-after: auto; break-after: auto; }
+      .pag { margin: 0 !important; box-shadow: none !important; page-break-after: always; break-after: page; }
+      .pag:last-child { page-break-after: auto; break-after: auto; }
     }
   </style>
 </head>
